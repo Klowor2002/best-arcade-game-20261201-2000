@@ -52,6 +52,7 @@ export function applyShotState(world, name) {
     case 'play': {
       baseWorld(world, { score: 1240, hull: 2, wave: 3, chain: 5, bestChain: 6, shardsCaught: 31, grazes: 4, time: 42 });
       world.state = 'playing';
+      world.waveTime = 7;
       world.drone.x = 520;
       world.drone.y = 618;
       world.drone.netFlash = 0.7;
@@ -68,12 +69,13 @@ export function applyShotState(world, name) {
       place(world, 'slag', 240, 300);
       place(world, 'slag', 1120, 420);
       world.floatText(520, 500, '+250', '#aef4ff');
-      world.floatText(640, 500, 'GRAZE +25', '#ffe14a');
+      world.floatText(640, 500, 'GRAZE +125', '#ffe14a');
       return true;
     }
     case 'shower': {
       baseWorld(world, { score: 2875, hull: 2, wave: 5, chain: 7, bestChain: 8, shardsCaught: 58, grazes: 7, time: 96 });
       world.state = 'playing';
+      world.waveTime = 10;
       world.drone.x = 660;
       world.drone.y = 624;
       world.drone.netFlash = 0.5;

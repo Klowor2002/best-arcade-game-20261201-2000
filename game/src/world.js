@@ -11,8 +11,9 @@
 //    catches raise the CHAIN multiplier to at most x8;
 //  - a shard that falls past the floor breaks the chain;
 //  - slag touching the net or hull costs 1 hull (of 3) and the chain;
-//  - slag passing within a hair without touching pays a +25 graze and
-//    the chain survives;
+//  - slag passing within a hair without touching pays a graze of
+//    25 x the live chain multiplier and the chain survives;
+//  - surviving a wave pays a clear bonus of 50 x the wave cleared;
 //  - waves escalate by the table in config.js; every 5th is a shower.
 
 import { DRONE, SCORING, TIMING, VIEW, waveParams } from './config.js';
@@ -39,6 +40,7 @@ export function createWorld(seed) {
       y: DRONE.startY,
       invulnerable: 0,
       netFlash: 0,
+      frenzy: false, // true while the chain sits at x8: the net burns gold
     },
     entities: [],
     particles: [],
@@ -46,6 +48,9 @@ export function createWorld(seed) {
     events: [],
     banner: null,
     lastHit: null,
+    hitstop: 0,
+    shake: 0,
+    hitFlash: 0,
     spawnTimer: 0.5,
     windPhase: rng.range(0, Math.PI * 2),
 
@@ -78,6 +83,10 @@ export function createWorld(seed) {
       world.drone.y = DRONE.startY;
       world.drone.invulnerable = 0;
       world.drone.netFlash = 0;
+      world.drone.frenzy = false;
+      world.hitstop = 0;
+      world.shake = 0;
+      world.hitFlash = 0;
       world.showBanner('WAVE 1', 'Catch the shards - dodge the slag', TIMING.waveBannerSeconds);
       world.events.push({ type: 'wave', shower: false });
     },
@@ -137,11 +146,21 @@ export function createWorld(seed) {
     update(dt, steer) {
       world.time += dt;
       updateParticles(world, dt);
+      if (world.shake > 0) world.shake = Math.max(0, world.shake - dt * 26);
+      if (world.hitFlash > 0) world.hitFlash = Math.max(0, world.hitFlash - dt * 1.8);
       if (world.state !== 'playing') return;
+
+      // Hitstop: for a beat after a slag hit nothing moves but the
+      // clock, so the eye has time to read exactly what killed a hull.
+      if (world.hitstop > 0) {
+        world.hitstop -= dt;
+        return;
+      }
 
       moveDrone(world, dt, steer);
       if (world.drone.invulnerable > 0) world.drone.invulnerable -= dt;
       if (world.drone.netFlash > 0) world.drone.netFlash = Math.max(0, world.drone.netFlash - dt * 3);
+      world.drone.frenzy = world.multiplier() >= SCORING.chainMax;
 
       world.waveTime += dt;
       if (world.waveTime >= world.params.waveSeconds) advanceWave(world);
@@ -179,14 +198,19 @@ function moveDrone(world, dt, steer) {
 }
 
 function advanceWave(world) {
+  // Surviving a wave pays: the clear bonus lands with the banner, so
+  // escalation is a reward the player watches arrive, not a menu.
+  const cleared = world.wave;
+  const bonus = cleared * SCORING.waveClearPerWave;
+  world.score += bonus;
   world.wave += 1;
   world.params = waveParams(world.wave);
   world.waveTime = 0;
   world.spawnTimer = Math.min(world.spawnTimer, 0.3);
   if (world.params.shower) {
-    world.showBanner(`WAVE ${world.wave} - METEOR SHOWER`, 'Gold shards pay double - hold your chain', TIMING.waveBannerSeconds);
+    world.showBanner(`WAVE ${world.wave} - METEOR SHOWER`, `Wave clear +${bonus} - gold shards pay double, hold your chain`, TIMING.waveBannerSeconds);
   } else {
-    world.showBanner(`WAVE ${world.wave}`, 'Denser, faster, windier', TIMING.waveBannerSeconds);
+    world.showBanner(`WAVE ${world.wave}`, `Wave clear +${bonus} - denser, faster, windier`, TIMING.waveBannerSeconds);
   }
   world.events.push({ type: 'wave', shower: world.params.shower });
 }
@@ -228,6 +252,7 @@ function stepEntities(world, dt) {
 // Returns true when the shard was caught (and should leave the field).
 function tryCatch(world, entity, dx, netY) {
   if (Math.abs(entity.y - netY) > 17 || dx > DRONE.netHalfWidth + 9) return false;
+  const multiplierBefore = world.multiplier();
   world.chain += 1;
   world.bestChain = Math.max(world.bestChain, world.chain);
   world.shardsCaught += 1;
@@ -235,9 +260,15 @@ function tryCatch(world, entity, dx, netY) {
   const gained = base * world.multiplier();
   world.score += gained;
   world.drone.netFlash = 1;
-  world.burst(entity.x, netY, entity.kind === 'gold' ? '#ffd94a' : '#3fe7ff', 12);
+  world.burst(entity.x, netY, entity.kind === 'gold' ? '#ffd94a' : '#3fe7ff', world.drone.frenzy ? 20 : 12);
   world.floatText(entity.x, netY - 30, `+${gained}`, entity.kind === 'gold' ? '#ffd94a' : '#aef4ff');
   world.events.push({ type: entity.kind === 'gold' ? 'gold' : 'catch', chain: world.chain });
+  // The moment the chain first tops out is an event of its own: the
+  // STARFORGE frenzy gets its own sound and its own HUD badge.
+  if (multiplierBefore < SCORING.chainMax && world.multiplier() >= SCORING.chainMax) {
+    world.events.push({ type: 'frenzy' });
+    world.floatText(world.drone.x, world.drone.y - 96, 'STARFORGE x8', '#fff3b0');
+  }
   return true;
 }
 
@@ -249,7 +280,13 @@ function handleSlag(world, entity, dx, netY) {
   if (inHitZone && drone.invulnerable <= 0) {
     world.hull -= 1;
     world.chain = 0;
-    world.lastHit = { x: entity.x, y: entity.y };
+    drone.frenzy = false;
+    // The culprit is marked and the world holds still for a beat, so
+    // every lost hull has a visible, nameable cause.
+    world.lastHit = { x: entity.x, y: entity.y, at: world.time };
+    world.hitstop = TIMING.hitstopSeconds;
+    world.shake = TIMING.shakeHit;
+    world.hitFlash = 1;
     drone.invulnerable = DRONE.invulnerableSeconds;
     world.burst(entity.x, entity.y, '#ff5147', 18);
     world.showBanner('SLAG HIT', `Hull ${Math.max(world.hull, 0)}/${SCORING.startingHull} - the glowing slag got through`, TIMING.hitBannerSeconds);
@@ -263,14 +300,17 @@ function handleSlag(world, entity, dx, netY) {
   if (inHitZone && drone.invulnerable > 0) return true; // burns up on the shield
 
   // Graze: the slag slips past the drone's level, close but untouched.
+  // The pay scales with the chain that was at stake (see config.js).
   if (!entity.grazed && entity.y > drone.y + 26) {
     entity.grazed = true;
     const gap = dx - (DRONE.netHalfWidth - 2);
     if (gap > 0 && gap <= DRONE.grazeDistance) {
-      world.score += SCORING.grazeBonus;
+      const gained = SCORING.grazeBonus * world.multiplier();
+      world.score += gained;
       world.grazes += 1;
-      world.floatText(drone.x, drone.y - 74, `GRAZE +${SCORING.grazeBonus}`, '#ffe14a');
-      world.events.push({ type: 'graze' });
+      world.shake = Math.max(world.shake, TIMING.shakeGraze);
+      world.floatText(drone.x, drone.y - 74, `GRAZE +${gained}`, '#ffe14a');
+      world.events.push({ type: 'graze', chain: world.chain });
     }
   }
   return false;

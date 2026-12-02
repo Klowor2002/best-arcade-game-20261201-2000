@@ -110,10 +110,23 @@ export function drawShard(ctx, entity, time) {
 }
 
 // A gold shard from a meteor shower: same silhouette, double value,
-// unmistakably gold with a stronger halo.
+// unmistakably gold with a stronger halo — and a comet trail, because
+// in a shower the field moves fast enough to streak.
 export function drawGoldShard(ctx, entity, time) {
   const { x, y } = entity;
   const spin = Math.sin(time * 3.6 + entity.spinPhase) * 0.4;
+
+  // Comet trail: three fading strokes above the shard, along its fall.
+  const trail = Math.min(64, Math.max(26, entity.vy * 0.22));
+  for (let i = 0; i < 3; i += 1) {
+    ctx.strokeStyle = `rgba(255, 217, 74, ${0.34 - i * 0.1})`;
+    ctx.lineWidth = 5 - i * 1.4;
+    ctx.beginPath();
+    ctx.moveTo(x - 5 + i * 5, y - 16);
+    ctx.lineTo(x - 5 + i * 5, y - 16 - trail * (1 - i * 0.22));
+    ctx.stroke();
+  }
+
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(spin);
@@ -139,9 +152,12 @@ export function drawGoldShard(ctx, entity, time) {
   ctx.restore();
 }
 
-// A lump of slag: a jagged ember-red rock whose core pulses like a
-// heartbeat. The pulse is the warning — it is the one thing in the sky
-// that costs a hull, so it is drawn hotter than everything else.
+// A lump of slag: an irregular ember rock — never the shard's clean
+// diamond. Its outline is a jagged ring of radii hashed from its own
+// spin phase (so every lump is a different rock, deterministically),
+// ringed by a dark crust, with a core that pulses like a heartbeat.
+// The pulse is the warning: it is the one thing in the sky that costs
+// a hull, so it is drawn bigger and hotter than everything else.
 export function drawSlag(ctx, entity, time) {
   const { x, y } = entity;
   const pulse = 0.5 + 0.5 * Math.sin(time * 6 + entity.spinPhase);
@@ -152,10 +168,11 @@ export function drawSlag(ctx, entity, time) {
   ctx.shadowBlur = 18 + pulse * 14;
   ctx.fillStyle = PALETTE.slagRed;
   ctx.beginPath();
-  const points = 8;
+  const points = 9;
   for (let i = 0; i < points; i += 1) {
     const angle = (i / points) * Math.PI * 2;
-    const radius = i % 2 === 0 ? 17 : 12;
+    const jag = Math.sin(entity.spinPhase * 13.7 + i * 2.39) * 5 + Math.cos(entity.spinPhase * 7.1 + i * 4.7) * 3;
+    const radius = 19 + jag;
     const px = Math.cos(angle) * radius;
     const py = Math.sin(angle) * radius;
     if (i === 0) ctx.moveTo(px, py);
@@ -164,13 +181,16 @@ export function drawSlag(ctx, entity, time) {
   ctx.closePath();
   ctx.fill();
   ctx.shadowBlur = 0;
+  ctx.strokeStyle = '#6e0d08';
+  ctx.lineWidth = 3;
+  ctx.stroke();
   ctx.fillStyle = PALETTE.slagOrange;
   ctx.beginPath();
-  ctx.arc(0, 0, 9 + pulse * 2, 0, Math.PI * 2);
+  ctx.arc(0, 0, 10 + pulse * 2, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = PALETTE.slagCore;
   ctx.beginPath();
-  ctx.arc(0, 0, 4.5 + pulse * 1.5, 0, Math.PI * 2);
+  ctx.arc(0, 0, 5 + pulse * 1.5, 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
 }
@@ -205,12 +225,13 @@ export function drawDrone(ctx, drone, time) {
   ctx.lineTo(x + 56, netY);
   ctx.stroke();
 
-  // The cargo net: a sagging amber arc with cross strands.
+  // The cargo net: a sagging amber arc with cross strands. At chain
+  // x8 the drone is in STARFORGE frenzy and the net burns white-gold.
   ctx.save();
-  ctx.shadowColor = PALETTE.netAmber;
-  ctx.shadowBlur = 10 + netFlash * 26;
-  ctx.strokeStyle = PALETTE.netAmber;
-  ctx.lineWidth = 4;
+  ctx.shadowColor = drone.frenzy ? '#fff3b0' : PALETTE.netAmber;
+  ctx.shadowBlur = 10 + netFlash * 26 + (drone.frenzy ? 16 : 0);
+  ctx.strokeStyle = drone.frenzy ? '#fff3b0' : PALETTE.netAmber;
+  ctx.lineWidth = drone.frenzy ? 5 : 4;
   ctx.beginPath();
   ctx.moveTo(x - 58, netY);
   ctx.quadraticCurveTo(x, netY + 20 + netFlash * 4, x + 58, netY);
@@ -249,9 +270,12 @@ export function drawDrone(ctx, drone, time) {
 }
 
 // A miniature drone used as a hull (lives) icon in the HUD corner.
-export function drawHullIcon(ctx, x, y, filled) {
+// `scale` lets the HUD draw it large enough to count at a glance even
+// when the screenshot is shrunk to 768x480.
+export function drawHullIcon(ctx, x, y, filled, scale = 1) {
   ctx.save();
   ctx.translate(x, y);
+  ctx.scale(scale, scale);
   ctx.globalAlpha = filled ? 1 : 0.85;
   ctx.strokeStyle = filled ? PALETTE.netAmber : PALETTE.hullEmpty;
   ctx.lineWidth = 2;

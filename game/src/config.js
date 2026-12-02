@@ -62,7 +62,11 @@ export const DRONE = {
 export const SCORING = {
   shardBase: 50,
   goldBase: 100,
+  // A graze pays the base times the live chain multiplier: hugging a
+  // slag at chain x8 pays 200, at x1 only 25. Risk is priced by how
+  // much chain you stand to lose, which is what makes it worth taking.
   grazeBonus: 25,
+  waveClearPerWave: 50, // surviving a wave pays 50 x the wave cleared
   chainMax: 8,
   startingHull: 3,
 };
@@ -71,6 +75,9 @@ export const TIMING = {
   fixedStep: 1 / 60,
   waveBannerSeconds: 2.2,
   hitBannerSeconds: 1.6,
+  hitstopSeconds: 0.12, // the world freezes for a beat when slag lands
+  shakeHit: 7, // px of screen shake on a hull hit
+  shakeGraze: 3, // px of screen shake on a graze — felt, not seen as error
 };
 
 // Wave table: wave N lasts waveSeconds, spawns a falling object every

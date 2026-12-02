@@ -16,17 +16,28 @@ export function formatScore(value) {
 export function drawGame(ctx, world, stars, time) {
   drawSky(ctx, stars, time);
   drawDyingStar(ctx, time);
-  drawDeckLine(ctx);
+  if (world.params.shower && world.state === 'playing') drawShowerStreaks(ctx, time);
 
+  // The field layer shakes (graze: a nudge; hull hit: a jolt) — the
+  // sky and the HUD never do, so the numbers stay readable.
+  ctx.save();
+  if (world.shake > 0) {
+    ctx.translate(Math.sin(time * 91) * world.shake, Math.cos(time * 83) * world.shake * 0.6);
+  }
+  drawDeckLine(ctx);
   for (const entity of world.entities) {
     if (entity.kind === 'slag') drawSlag(ctx, entity, time);
     else if (entity.kind === 'gold') drawGoldShard(ctx, entity, time);
     else drawShard(ctx, entity, time);
   }
-
+  drawThreatRing(ctx, world, time);
   drawParticles(ctx, world);
   if (!(world.state === 'over')) drawDrone(ctx, world.drone, time);
+  drawHitMarker(ctx, world, time);
   drawFloaters(ctx, world);
+  ctx.restore();
+
+  if (world.hitFlash > 0) drawHitFlash(ctx, world);
   drawHud(ctx, world, time);
 
   if (world.banner && time < world.banner.until && world.state === 'playing') {
@@ -34,6 +45,93 @@ export function drawGame(ctx, world, stars, time) {
   }
   if (world.state === 'ready') drawTitleScreen(ctx, world, time);
   if (world.state === 'over') drawGameOverScreen(ctx, world);
+}
+
+// Meteor-shower weather: warm light over the whole field and a rain of
+// gold streaks behind the shards, so a shower wave looks like a climax
+// and not like a busier ordinary wave — even in a small screenshot.
+function drawShowerStreaks(ctx, time) {
+  ctx.fillStyle = 'rgba(255, 150, 50, 0.07)';
+  ctx.fillRect(0, 0, VIEW.width, VIEW.height);
+  for (let i = 0; i < 9; i += 1) {
+    const baseX = (i * 173 + 60) % VIEW.width;
+    const y = ((time * 430 + i * 167) % 900) - 110;
+    const x = baseX - y * 0.28;
+    ctx.strokeStyle = 'rgba(255, 217, 74, 0.32)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x - 15, y + 52);
+    ctx.stroke();
+  }
+}
+
+// A pulsing ring marks the slag that will reach the drone's line
+// first: at screenshot size the eye must land on the nearest threat
+// without hunting for it.
+function drawThreatRing(ctx, world, time) {
+  if (world.state !== 'playing') return;
+  let nearest = null;
+  for (const entity of world.entities) {
+    if (entity.kind !== 'slag') continue;
+    const above = world.drone.y - entity.y;
+    if (above <= 0 || above > 360) continue;
+    if (!nearest || above < nearest.above) nearest = { entity, above };
+  }
+  if (!nearest) return;
+  const pulse = 1 + 0.1 * Math.sin(time * 9);
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255, 81, 71, 0.9)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(nearest.entity.x, nearest.entity.y, 30 * pulse, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = PALETTE.danger;
+  ctx.beginPath();
+  const tx = nearest.entity.x;
+  const ty = nearest.entity.y - 42 * pulse;
+  ctx.moveTo(tx, ty);
+  ctx.lineTo(tx - 8, ty - 12);
+  ctx.lineTo(tx + 8, ty - 12);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+// The scorch mark a slag leaves where it got through: it stays on
+// screen for a moment after the hit, under a red cross, so the cause
+// of a lost hull can be pointed at — not guessed at.
+function drawHitMarker(ctx, world, time) {
+  const hit = world.lastHit;
+  if (!hit || time - hit.at > 1.6) return;
+  const fade = 1 - (time - hit.at) / 1.6;
+  ctx.save();
+  ctx.globalAlpha = fade;
+  ctx.fillStyle = 'rgba(20, 4, 4, 0.8)';
+  ctx.beginPath();
+  ctx.arc(hit.x, hit.y, 20, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = PALETTE.danger;
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(hit.x, hit.y, 26, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(hit.x - 9, hit.y - 9);
+  ctx.lineTo(hit.x + 9, hit.y + 9);
+  ctx.moveTo(hit.x + 9, hit.y - 9);
+  ctx.lineTo(hit.x - 9, hit.y + 9);
+  ctx.stroke();
+  ctx.restore();
+}
+
+// A red edge-glow that decays after a hit: felt in peripheral vision.
+function drawHitFlash(ctx, world) {
+  ctx.save();
+  ctx.strokeStyle = `rgba(255, 60, 40, ${0.55 * world.hitFlash})`;
+  ctx.lineWidth = 22;
+  ctx.strokeRect(0, 0, VIEW.width, VIEW.height);
+  ctx.restore();
 }
 
 function drawDeckLine(ctx) {
@@ -96,10 +194,28 @@ function drawHud(ctx, world, time) {
   ctx.font = '800 36px system-ui, sans-serif';
   ctx.fillText(formatScore(world.score), VIEW.width / 2, 56);
 
-  if (world.chain >= 2) {
+  if (world.chain >= 2 && world.multiplier() >= 8) {
+    // STARFORGE frenzy: at x8 the chain gets a badge of its own — a
+    // filled gold pill with dark text, impossible to mistake for the
+    // ordinary chain readout, in a screenshot of any size.
+    const label = 'STARFORGE CHAIN x8';
+    ctx.font = '900 26px system-ui, sans-serif';
+    const width = ctx.measureText(label).width + 36;
+    ctx.save();
+    ctx.shadowColor = PALETTE.shardGold;
+    ctx.shadowBlur = 18 + 8 * Math.sin(time * 7);
+    ctx.fillStyle = PALETTE.shardGold;
+    ctx.beginPath();
+    ctx.roundRect(VIEW.width / 2 - width / 2, 72, width, 38, 19);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#241300';
+    ctx.fillText(label, VIEW.width / 2, 100);
+    ctx.restore();
+  } else if (world.chain >= 2) {
     ctx.fillStyle = PALETTE.chainHot;
-    ctx.font = '800 25px system-ui, sans-serif';
-    ctx.fillText(`CHAIN x${world.multiplier()}`, VIEW.width / 2, 92);
+    ctx.font = '800 26px system-ui, sans-serif';
+    ctx.fillText(`CHAIN x${world.multiplier()}`, VIEW.width / 2, 98);
   }
 
   ctx.textAlign = 'right';
@@ -108,7 +224,17 @@ function drawHud(ctx, world, time) {
   ctx.fillText('HULL', VIEW.width - 26, 22);
   for (let i = 0; i < SCORING.startingHull; i += 1) {
     const filled = i < world.hull;
-    drawHullIcon(ctx, VIEW.width - 118 + i * 40, 44, filled);
+    drawHullIcon(ctx, VIEW.width - 161 + i * 54, 45, filled, 1.45);
+  }
+
+  // Wave progress: a thin bar under the HUD that fills as the wave
+  // runs out — escalation you can watch, not a surprise.
+  if (world.state === 'playing') {
+    const fraction = Math.max(0, Math.min(1, world.waveTime / world.params.waveSeconds));
+    ctx.fillStyle = world.params.shower ? PALETTE.shardGold : PALETTE.netAmber;
+    ctx.globalAlpha = 0.85;
+    ctx.fillRect(0, VIEW.hudTop + 3, VIEW.width * fraction, 5);
+    ctx.globalAlpha = 1;
   }
 }
 
@@ -157,7 +283,7 @@ function drawTitleScreen(ctx, world, time) {
   ctx.font = '600 21px system-ui, sans-serif';
   ctx.fillText('Steer with ARROWS / WASD or the MOUSE', VIEW.width / 2, 418);
   ctx.fillText('Shards in the net build your CHAIN - up to x8', VIEW.width / 2, 450);
-  ctx.fillText('Graze slag for +25 - touch it and lose a hull (3)', VIEW.width / 2, 482);
+  ctx.fillText('Graze slag for +25 x chain - touch it and lose a hull (3)', VIEW.width / 2, 482);
 
   if (Math.floor(time * 1.6) % 2 === 0) {
     ctx.fillStyle = PALETTE.chainHot;

@@ -17,12 +17,19 @@ land in your glowing cargo net — and keep the **red-hot slag** away from
 your hull.
 
 - Every shard caught scores. Consecutive catches build a **CHAIN**
-  multiplier, up to ×8. A shard that slips past breaks the chain.
-- Graze a slag — pass within a hair without touching — for **+25** and
-  your chain survives. Touch one and you lose 1 of your 3 hulls.
+  multiplier, up to ×8 — at ×8 the drone enters **STARFORGE frenzy**:
+  the net burns white-gold and a gold badge takes over the HUD.
+  A shard that slips past breaks the chain.
+- Graze a slag — pass within a hair without touching — for
+  **+25 × your chain multiplier** and your chain survives. Touch one
+  and you lose 1 of your 3 hulls; the slag that did it leaves a scorch
+  mark, so every death has a visible cause.
+- Surviving a wave pays a **wave-clear bonus** of 50 × the wave, and a
+  progress bar under the HUD counts the wave down.
 - Each wave falls denser and faster, and crosswind gusts bend the fall.
   Every 5th wave is a **METEOR SHOWER**: a dense, fast field of
-  double-value gold shards.
+  double-value gold shards with comet trails, under a rain of gold
+  streaks.
 - Game over shows your final score, best chain, wave reached and shards
   salvaged. Press **R** (or click) to fly again instantly.
 

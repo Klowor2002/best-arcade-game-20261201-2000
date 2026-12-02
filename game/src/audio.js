@@ -67,9 +67,20 @@ export function createAudio() {
       tone({ freq: base, type: 'sine', dur: 0.1, vol: 0.8 });
       tone({ freq: base * 2, type: 'sine', at: 0.04, dur: 0.16, vol: 0.55 });
     },
-    grazeTick() {
+    grazeTick(chain = 0) {
       if (!ensureContext()) return;
-      tone({ freq: 1900, endFreq: 1200, type: 'square', dur: 0.05, vol: 0.28 });
+      // The tick climbs with the chain that was at stake, like the pay.
+      const base = 1900 * Math.pow(1.06, Math.min(chain, 8));
+      tone({ freq: base, endFreq: base * 0.63, type: 'square', dur: 0.05, vol: 0.28 });
+    },
+    frenzyChime() {
+      if (!ensureContext()) return;
+      // STARFORGE frenzy: a fast rising arpeggio, heard once per
+      // climb to x8 — the audio signature of the game's best moment.
+      tone({ freq: 784, type: 'sine', dur: 0.09, vol: 0.7 });
+      tone({ freq: 988, type: 'sine', at: 0.06, dur: 0.09, vol: 0.7 });
+      tone({ freq: 1175, type: 'sine', at: 0.12, dur: 0.09, vol: 0.75 });
+      tone({ freq: 1568, type: 'triangle', at: 0.18, dur: 0.22, vol: 0.8 });
     },
     missDrop() {
       if (!ensureContext()) return;

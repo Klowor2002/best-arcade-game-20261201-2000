@@ -45,7 +45,8 @@ function playEvents() {
   for (const event of world.events) {
     if (event.type === 'catch') audio.catchChime(event.chain);
     else if (event.type === 'gold') audio.goldChime(event.chain);
-    else if (event.type === 'graze') audio.grazeTick();
+    else if (event.type === 'graze') audio.grazeTick(event.chain);
+    else if (event.type === 'frenzy') audio.frenzyChime();
     else if (event.type === 'miss') audio.missDrop();
     else if (event.type === 'hit') audio.slagHit();
     else if (event.type === 'wave') audio.waveFanfare(event.shower);
